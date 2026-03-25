@@ -1,5 +1,7 @@
-import pandas as pd
 import os
+from typing import Optional
+
+import pandas as pd
 
 def load_data():
     tcm_df = pd.read_csv('data/tcm_reference.csv')
@@ -31,19 +33,12 @@ def get_tcm_data(signal_word: str, tcm_df: pd.DataFrame):
     Finding the tcm reference row for the given signal word.
     returns the row if found, otherwise returns None.
     """
-    print(f"[get_tcm_data] signal_word={signal_word!r}")
-
     key = _normalize_signal(signal_word)
     normalized_col = tcm_df["signal_value"].map(_normalize_signal)
     match_row = tcm_df[normalized_col == key]
-
     if match_row.empty:
-        print("[get_tcm_data] no match; tcm_df signal_value column values:", tcm_df["signal_value"].tolist())
         return None
-
-    row = match_row.iloc[0]
-    print("[get_tcm_data] match:", row.to_dict())
-    return row
+    return match_row.iloc[0]
 
 
 def extract_related_markers(tcm_row) -> list[str]:
@@ -72,21 +67,28 @@ def get_bloodwork_data(related_markers: list[str], bloodwork_df: pd.DataFrame) -
     return bloodwork_data
 
 
-def build_insight_report(signal_word: str, tcm_data: dict, bloodwork_data: pd.DataFrame) -> str:
+def build_insight_report(
+    signal_word: str, tcm_data: dict, bloodwork_data: Optional[pd.DataFrame]
+) -> str:
 
     """
     Builds an insight report for the given signal word, tcm data, and bloodwork data.
-    returns the insight report as a string.
+    Returns Markdown-formatted text for display in Streamlit.
     """
     tcm_pattern = str(tcm_data["tcm_pattern"]).strip()
     nutrition_insight = str(tcm_data["nutrition_insight"]).strip()
 
-    if bloodwork_data.empty:
+    intro = (
+        f"- **Detected signal:** `{signal_word}`\n"
+        f"- **TCM pattern:** {tcm_pattern}\n"
+        f"- **Nutrition insight:** {nutrition_insight}\n"
+    )
+
+    if bloodwork_data is None or bloodwork_data.empty:
         return (
-            f"The uploaded image was classified as '{signal_word}', which maps to "
-            f"the TCM pattern '{tcm_pattern}'. "
-            f"Nutrition insight: {nutrition_insight}. "
-            f"No related bloodwork markers were found in the uploaded blood panel."
+            intro
+            + "\n---\n\n**Bloodwork:** No related markers appear in the uploaded blood panel "
+            "for this signal, or the panel does not include those tests.\n"
         )
 
     abnormal = bloodwork_data[
@@ -94,26 +96,28 @@ def build_insight_report(signal_word: str, tcm_data: dict, bloodwork_data: pd.Da
     ]
 
     if abnormal.empty:
-        marker_text = ", ".join(bloodwork_data["marker"].astype(str).tolist())
+        markers = bloodwork_data["marker"].astype(str).tolist()
+        bullet_list = "\n".join(f"  - {m}" for m in markers)
         return (
-            f"The uploaded image was classified as '{signal_word}', which maps to "
-            f"the TCM pattern '{tcm_pattern}'. "
-            f"Nutrition insight: {nutrition_insight}. "
-            f"The related blood markers ({marker_text}) are available in the blood panel "
-            f"and are currently within normal range."
+            intro
+            + "\n---\n\n**Bloodwork:** The following related markers are present and "
+            "**within normal range**:\n\n"
+            + bullet_list
+            + "\n"
         )
 
-    abnormal_lines = []
+    lines = []
     for _, row in abnormal.iterrows():
-        abnormal_lines.append(
-            f"{row['marker']} = {row['value']} {row['unit']} ({row['flag']})"
+        flag = str(row["flag"]).upper()
+        lines.append(
+            f"- **{row['marker']}** — {row['value']} {row['unit']} "
+            f"*(flag: {flag})*"
         )
-
-    abnormal_text = "; ".join(abnormal_lines)
+    abnormal_block = "\n".join(lines)
 
     return (
-        f"The uploaded image was classified as '{signal_word}', which maps to "
-        f"the TCM pattern '{tcm_pattern}'. "
-        f"Nutrition insight: {nutrition_insight}. "
-        f"The related bloodwork shows the following flagged markers: {abnormal_text}."
+        intro
+        + "\n---\n\n**Bloodwork — flagged markers:**\n\n"
+        + abnormal_block
+        + "\n"
     )

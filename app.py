@@ -30,7 +30,7 @@ if uploaded_file is not None:
         summary = build_insight_report(signal_word, tcm_row, bloodwork_data)
 
         st.subheader("Combined Insight")
-        st.write(summary)
+        st.markdown(summary)
 
         st.subheader("TCM Pattern")
         st.write(tcm_row["tcm_pattern"])
@@ -39,7 +39,7 @@ if uploaded_file is not None:
         st.write(tcm_row["nutrition_insight"])
 
         st.subheader("Relevant Bloodwork Results")
-        if bloodwork_data.empty:
+        if bloodwork_data is None or bloodwork_data.empty:
             st.warning("No matching bloodwork markers found.")
         else:
             st.dataframe(
